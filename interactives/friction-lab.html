@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Modeling Friction: Surface-Surface Interactions</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #eaf1ee; --grid: #d3e0da; --panel: #ffffff; --ink: #15232b; --muted: #56666e; --line: #c4d3cc; --tint: #f3f7f5;
+  --acc: #1f6fb4; --ok: #1a7f37; --okbg: #dff3e4; --bad: #b42318; --badbg: #fde7e4; --btn: #15232b; --btnink: #ffffff;
+  --ice: #1f77b4; --concrete: #6b6f76; --wood: #8a5a2b; --alsteel: #6b4fb8;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #0f171b; --grid: #1c292f; --panel: #162126; --ink: #e5eef0; --muted: #9aaab1; --line: #2b3b42; --tint: #1b282e;
+  --acc: #5aa9ff; --ok: #6fd37a; --okbg: #17331f; --bad: #ff8a80; --badbg: #3d1c1a; --btn: #e5eef0; --btnink: #0f171b;
+  --ice: #5aa9ff; --concrete: #a7adb5; --wood: #d39a62; --alsteel: #a98bf0;
+} }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f171b; --grid: #1c292f; --panel: #162126; --ink: #e5eef0; --muted: #9aaab1; --line: #2b3b42; --tint: #1b282e;
+  --acc: #5aa9ff; --ok: #6fd37a; --okbg: #17331f; --bad: #ff8a80; --badbg: #3d1c1a; --btn: #e5eef0; --btnink: #0f171b;
+  --ice: #5aa9ff; --concrete: #a7adb5; --wood: #d39a62; --alsteel: #a98bf0;
+}
+:root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+*, *::before, *::after { box-sizing: inherit; }
+body { margin: 0; font-family: "Atkinson Hyperlegible", system-ui, sans-serif; font-size: 17px; line-height: 1.5; color: var(--ink);
+  background-color: var(--bg); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+header { max-width: 1400px; margin: 0 auto; padding: 20px 20px 6px; }
+header .back { display: inline-block; margin-bottom: 10px; color: var(--ink); font-weight: 700; }
+header h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 4px; }
+header p { margin: 0; color: var(--muted); max-width: 70ch; }
+main { max-width: 1400px; margin: 0 auto; padding: 12px 20px 48px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px 18px; align-items: start; }
+nav.side { position: sticky; top: 12px; padding: 12px; }
+nav.side h2 { font-size: 1rem; margin: 0 0 8px 6px; }
+nav.side ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+nav.side button { width: 100%; text-align: left; font: inherit; border: 0; background: none; color: var(--muted); padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+nav.side button[aria-current="step"] { background: var(--tint); color: var(--ink); font-weight: 700; }
+nav.side button.done::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+nav.side button:disabled { opacity: 0.45; cursor: default; }
+nav.side button:disabled::before { content: "🔒 "; }
+nav.side .who { font-size: 0.9rem; color: var(--muted); margin: 10px 6px 0; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } nav.side { position: static; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+#stage { padding: 18px 22px 22px; min-width: 0; }
+#stage h2 { margin: 0 0 6px; font-size: 1.35rem; }
+#stage h3 { margin: 18px 0 6px; font-size: 1.08rem; }
+#stage p { max-width: 75ch; }
+.hint { color: var(--muted); font-size: 0.95rem; }
+.btn { font: inherit; font-weight: 700; border: 2px solid var(--btn); background: var(--btn); color: var(--btnink); border-radius: 8px; padding: 7px 16px; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, nav.side button:focus-visible, .tab:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+input[type=text], select, textarea { font: inherit; color: var(--ink); background: var(--panel); border: 1.5px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+input.num { width: 8ch; text-align: right; font-variant-numeric: tabular-nums; }
+input.ok, select.ok { border-color: var(--ok); background: var(--okbg); }
+input.bad, select.bad { border-color: var(--bad); background: var(--badbg); }
+textarea { width: 100%; max-width: 75ch; min-height: 5.5em; display: block; }
+.fb { font-weight: 700; margin: 8px 0; }
+.fb.ok { color: var(--ok); } .fb.bad { color: var(--bad); }
+.tbl { border-collapse: collapse; margin: 8px 0; }
+.tbl th, .tbl td { border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: middle; }
+.tbl th { font-size: 0.92rem; line-height: 1.25; }
+.wrap { overflow-x: auto; max-width: 100%; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.tab { font: inherit; border: 2px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+.tab[aria-selected="true"] { border-color: var(--ink); font-weight: 700; }
+.tab .st { margin-left: 6px; color: var(--ok); }
+.graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin: 10px 0; }
+.graph { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--panel); }
+.graph h3 { margin: 0 0 4px !important; font-size: 1rem !important; }
+.graph svg { width: 100%; height: auto; display: block; }
+.note { background: var(--tint); border-left: 4px solid var(--acc); padding: 8px 12px; border-radius: 0 8px 8px 0; margin: 10px 0; max-width: 75ch; }
+.q { margin: 18px 0; padding-top: 12px; border-top: 1px dashed var(--line); }
+.q:first-of-type { border-top: 0; }
+.q > p:first-child { margin-top: 0; font-weight: 700; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices label { border: 1.5px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.choices label.right { border-color: var(--ok); background: var(--okbg); }
+.choices label.wrong { border-color: var(--bad); background: var(--badbg); }
+.nav { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+a { color: var(--acc); }
+#ttools .tt { margin: 12px 0 0; padding: 10px; border: 2px dashed #7b3fbf; border-radius: 8px; background: color-mix(in srgb, #7b3fbf 8%, transparent); }
+#ttools .tt b { color: #7b3fbf; } #ttools .btn { width: 100%; margin-top: 6px; font-size: 0.9rem; padding: 5px 8px; }
+.m { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="../interactives.html">Back to Interactives</a>
+  <h1>Modeling Friction: Surface-Surface Interactions</h1>
+  <p>Part 2: measure and rank four surface pairs with the Friction Simulator. Part 3: analysis questions.</p>
+</header>
+<main>
+  <nav class="panel side" aria-label="Sections"><h2>Sections</h2><ol id="secnav"></ol><p class="who" id="who"></p><div id="ttools"></div></nav>
+  <section class="panel" id="stage" aria-live="polite"></section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const G = 9.81;
+  const SIM = "https://thephysicsaviary.com/Physics/Programs/Labs/ForceFriction/";
+  const SHEET = "https://docs.google.com/spreadsheets/d/1a-iCIH721PvdT15snJOUQHarvgG0e93nHVJuEQxHYSc/edit?usp=sharing";
+  const OPENSTAX = "https://openstax.org/books/physics/pages/5-4-inclined-planes#Table_05_02";
+  const SURF = [{ id: "ice", name: "Rubber on Ice", col: "--ice", hex: "#1f77b4" }, { id: "concrete", name: "Rubber on Concrete", col: "--concrete", hex: "#6b6f76" },
+                { id: "wood", name: "Wood on Lab Table", col: "--wood", hex: "#8a5a2b" }, { id: "alsteel", name: "Aluminum on Steel", col: "--alsteel", hex: "#6b4fb8" }];
+  const SECS = [{ id: "start", title: "Start" }, { id: "predict", title: "1. Predict" }, { id: "data", title: "2. Collect data" }, { id: "graphs", title: "3. Graphs and slopes" },
+                { id: "compare", title: "4. Compare" }, { id: "part3", title: "5. Part 3: Analysis" }, { id: "finish", title: "Finish" }];
+  const KEY = "friction-lab-v1";
+  // the simulator's coefficients (the same for everyone, so groups can share data); each run varies a little
+  const MODEL = { ice: { s: 0.15, k: 0.08 }, concrete: { s: 1.0, k: 0.75 }, wood: { s: 0.45, k: 0.30 }, alsteel: { s: 0.61, k: 0.47 } };
+  // a number, or a simple calculation (+ − × ÷ and parentheses), with units at the end ignored
+  const parse = s => {
+    let t = String(s == null ? "" : s).trim().replace(/[−–]/g, "-").replace(/[×·]/g, "*").replace(/÷/g, "/").replace(/,/g, ".").replace(/\s*(kg|g|n|m\/s²|m\/s\^2)\s*$/i, "").trim();
+    if (!t || !/^[0-9.+\-*/()\s]+$/.test(t)) return NaN;
+    let i = 0; const sp = () => { while (t[i] === " ") i++; };
+    const num = () => { sp(); if (t[i] === "(") { i++; const v = expr(); sp(); if (t[i] !== ")") throw 0; i++; return v; }
+      if (t[i] === "-") { i++; return -num(); } if (t[i] === "+") { i++; return num(); }
+      const m = /^(\d+\.?\d*|\.\d+)/.exec(t.slice(i)); if (!m) throw 0; i += m[0].length; return parseFloat(m[0]); };
+    const term = () => { let v = num(); for (;;) { sp(); if (t[i] === "*") { i++; v *= num(); } else if (t[i] === "/") { i++; v /= num(); } else return v; } };
+    const expr = () => { let v = term(); for (;;) { sp(); if (t[i] === "+") { i++; v += term(); } else if (t[i] === "-") { i++; v -= term(); } else return v; } };
+    try { const v = expr(); sp(); return i === t.length && isFinite(v) ? v : NaN; } catch (e) { return NaN; }
+  };
+  const close = (x, want, rel = 0.015, abs = 0.02) => isFinite(x) && Math.abs(x - want) <= Math.max(abs, rel * Math.abs(want));
+  const sig = (x, n = 3) => { if (!isFinite(x)) return "–"; if (x === 0) return "0"; const r = Number(x.toPrecision(n)), d = Math.max(0, n - 1 - Math.floor(Math.log10(Math.abs(r)))); return (r < 0 ? "−" : "") + Math.abs(r).toFixed(d); };
+
+  // ---------- state ----------
+  let S; try { S = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { S = null; }
+  if (!S) S = { name: "", period: "", done: {}, rank: {}, data: {}, fits: {}, slopes: {}, meas: {}, q: { q7: [] } };
+  const blank = () => Array.from({ length: 5 }, () => ({ N: "", f: "" }));
+  SURF.forEach(s => { const d = S.data[s.id] = S.data[s.id] || { by: "", st: blank(), mv: blank(), fb: {}, msg: "" };
+    if (d.rows && !d.st) { d.st = d.rows.map(r => ({ N: r.N || "", f: r.s || "" })); d.mv = d.rows.map(r => ({ N: r.N || "", f: r.k || "" })); delete d.rows; d.fb = {}; d.checked = false; }  /* the earlier one-table layout */ S.slopes[s.id] = S.slopes[s.id] || { s: "", k: "" }; });
+  S.q.q7 = S.q.q7 && S.q.q7.length ? S.q.q7 : Array.from({ length: 5 }, () => ({ sys: "", ms: "", mk: "" }));
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  let view = 0, tab = "ice";
+  const unlocked = () => { let k = 0; while (k < SECS.length - 1 && S.done[SECS[k].id]) k++; return k; };
+
+  // ---------- data checks and fits ----------
+  const TBL = { s: "st", k: "mv" };   // the max static table (not moving) and the mean kinetic table (moving)
+  const rowState = (r, sid, key) => { const N = parse(r.N), f = parse(r.f), out = {};
+    if (String(r.N).trim() === "" && String(r.f).trim() === "") return { empty: true };
+    out.N = !isFinite(N) || N <= 0 ? "Enter the normal force F_N in newtons."
+      : N < 0.97 ? (N >= 0.09 ? "That looks like the mass. F_N = mg: multiply the mass in kg by 9.81 N/kg." : "Too small for the simulator (its masses start at 100 g, so F_N ≥ 0.981 N).")
+      : N > 19.9 ? (N >= 950 ? "Use the mass in kg (the simulator shows grams): F_N = (0.270 kg)(9.81 N/kg), for example." : "Too large for the simulator (up to 2000 g, so F_N ≤ 19.6 N).") : "ok";
+    const mod = MODEL[sid], want = out.N === "ok" ? mod[key] * N : NaN, other = out.N === "ok" ? mod[key === "s" ? "k" : "s"] * N : NaN;
+    out.f = !(isFinite(f) && f > 0) ? `Enter the ${key === "s" ? "max static" : "mean kinetic"} friction force (N).`
+      : !isFinite(want) || close(f, want, 0.10, 0.03) ? "ok"
+      : close(f, other, 0.10, 0.03) ? (key === "s" ? "That looks like the kinetic friction. Max static friction is the peak, just before the block starts to slide." : "That looks like the peak. Mean kinetic friction is the average while the block slides.")
+      : "This doesn’t match a simulator run for this surface pair and normal force. Check the surface, F_N, and your reading of the graph.";
+    out.complete = out.N === "ok" && out.f === "ok"; return out; };
+  const points = (sid, key) => S.data[sid][TBL[key]].filter(r => rowState(r, sid, key).complete).map(r => ({ N: parse(r.N), F: parse(r.f) }));
+  const surfDone = sid => !!S.data[sid].checked && points(sid, "s").length >= 3 && points(sid, "k").length >= 3;
+  function fit(pts, key) {   // least squares y = Ax + B
+    const n = pts.length; if (n < 2) return null;
+    const sx = pts.reduce((t, p) => t + p.N, 0), sy = pts.reduce((t, p) => t + p.F, 0), sxx = pts.reduce((t, p) => t + p.N * p.N, 0), sxy = pts.reduce((t, p) => t + p.N * p.F, 0);
+    const d = n * sxx - sx * sx; if (Math.abs(d) < 1e-12) return null;
+    const A = (n * sxy - sx * sy) / d; return { A, B: (sy - A * sx) / n };
+  }
+
+  // ---------- graphs (also drawn in print colours for the PDF) ----------
+  function niceStep(range) { const raw = range / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+  function graphSVG(key, showFit, print) {
+    const C = v => print ? ({ "--ink": "#15232b", "--muted": "#56666e", "--line": "#c4d3cc", "--grid": "#e3ebe7" })[v] || "#000" : `var(${v})`;
+    const W = 560, H = 380, L = 64, R = 18, T = 16, Bm = 52, pw = W - L - R, ph = H - T - Bm;
+    const all = SURF.flatMap(s => points(s.id, key)); const maxN = Math.max(1, ...all.map(p => p.N)) * 1.08, maxY = Math.max(0.5, ...all.map(p => p.F)) * 1.12;
+    const sx = niceStep(maxN), sy = niceStep(maxY), xm = Math.ceil(maxN / sx) * sx, ym = Math.ceil(maxY / sy) * sy;
+    const X = v => L + v / xm * pw, Y = v => T + ph - v / ym * ph;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${key === "s" ? "Max static" : "Mean kinetic"} friction force versus normal force" xmlns="http://www.w3.org/2000/svg" font-family="Atkinson Hyperlegible, Arial, sans-serif">`;
+    if (print) s += `<rect width="${W}" height="${H}" fill="#ffffff"/>`;
+    for (let v = 0; v <= xm + 1e-9; v += sx) s += `<line x1="${X(v)}" y1="${T}" x2="${X(v)}" y2="${T + ph}" stroke="${C("--grid")}"/><text x="${X(v)}" y="${T + ph + 18}" font-size="12" text-anchor="middle" fill="${C("--muted")}">${Number(v.toFixed(6))}</text>`;
+    for (let v = 0; v <= ym + 1e-9; v += sy) s += `<line x1="${L}" y1="${Y(v)}" x2="${L + pw}" y2="${Y(v)}" stroke="${C("--grid")}"/><text x="${L - 8}" y="${Y(v) + 4}" font-size="12" text-anchor="end" fill="${C("--muted")}">${Number(v.toFixed(6))}</text>`;
+    s += `<line x1="${L}" y1="${T + ph}" x2="${L + pw}" y2="${T + ph}" stroke="${C("--ink")}" stroke-width="1.5"/><line x1="${L}" y1="${T}" x2="${L}" y2="${T + ph}" stroke="${C("--ink")}" stroke-width="1.5"/>`;
+    s += `<text x="${L + pw / 2}" y="${H - 10}" font-size="13" text-anchor="middle" fill="${C("--ink")}">Normal force, F<tspan dy="4" font-size="10">N</tspan><tspan dy="-4"> (N)</tspan></text>`;
+    s += `<text transform="translate(16 ${T + ph / 2}) rotate(-90)" font-size="13" text-anchor="middle" fill="${C("--ink")}">${key === "s" ? `Max static friction, F<tspan dy="4" font-size="10">fs-max</tspan><tspan dy="-4"> (N)</tspan>` : `Mean kinetic friction, F<tspan dy="4" font-size="10">fk</tspan><tspan dy="-4"> (N)</tspan>`}</text>`;
+    SURF.forEach(sf => { const col = print ? sf.hex : `var(${sf.col})`, pts = points(sf.id, key);
+      if (showFit) { const f = fit(pts, key); if (f && f.A > 0) {
+        let x0 = 0, y0 = f.B; if (y0 < 0) { x0 = -f.B / f.A; y0 = 0; } if (y0 > ym) { x0 = xm; y0 = ym; }
+        let xe = xm, ye = f.A * xm + f.B; if (ye > ym) { xe = (ym - f.B) / f.A; ye = ym; }
+        if (xe > x0) s += `<line x1="${X(x0)}" y1="${Y(y0)}" x2="${X(xe)}" y2="${Y(ye)}" stroke="${col}" stroke-width="2.5"/>`; } }
+      pts.forEach(p => { s += `<circle cx="${X(p.N)}" cy="${Y(p.F)}" r="5" fill="${col}" stroke="${print ? "#ffffff" : "var(--panel)"}" stroke-width="1.5"/>`; }); });
+    return s + `</svg>`;
+  }
+
+  // ---------- the Friction Simulator ----------
+  const SIMT = 7.5, DT = 0.05;   // a run lasts 7.5 s, sampled 20 times a second (like the force sensor)
+  let SM = { surf: "ice", g: 200, run: null, t: 0, playing: false, sel: null, hover: null };
+  function makeRun(sid, grams) {
+    const m = grams / 1000, mod = MODEL[sid], peak = mod.s * m * G * (1 + 0.06 * (Math.random() - 0.5)), fk = mod.k * m * G * (1 + 0.04 * (Math.random() - 0.5));
+    const t0 = 0.6, tr = 2.0 + 0.8 * Math.random(), tp = t0 + tr, p1 = Math.random() * 6.3, p2 = Math.random() * 6.3, pts = [];
+    for (let t = 0; t <= SIMT + 1e-9; t += DT) { let F;
+      if (t < t0) F = 0;
+      else if (t <= tp) F = peak * (t - t0) / tr;
+      else { const wig = 0.035 * Math.sin(2 * Math.PI * 1.3 * t + p1) + 0.025 * Math.sin(2 * Math.PI * 3.1 * t + p2) + 0.03 * (Math.random() - 0.5);
+        F = fk * (1 + wig); if (t - tp < 0.12) F = peak + (F - peak) * (t - tp) / 0.12; }
+      F += (Math.random() - 0.5) * Math.max(0.004, 0.006 * peak); pts.push({ t: Number(t.toFixed(2)), F: Math.max(0, F) }); }
+    return { sid, grams, pts, tp, tmax: SIMT };
+  }
+  const SURFLOOK = { ice: { top: "#cfe8f6", edge: "#8ec3e0", block: "#2b2b2b", blockName: "rubber", surfName: "ice" },
+    concrete: { top: "#b9b6ae", edge: "#8d8a83", block: "#2b2b2b", blockName: "rubber", surfName: "concrete" },
+    wood: { top: "#3d4247", edge: "#23272b", block: "#b07a45", blockName: "wood", surfName: "lab table" },
+    alsteel: { top: "#9aa3ab", edge: "#6e7780", block: "#d7dbe0", blockName: "aluminum", surfName: "steel" } };
+  function simScene(t) {
+    const r = SM.run, look = SURFLOOK[r ? r.sid : SM.surf], slide = r && t > r.tp ? (t - r.tp) * 34 : 0, pull = r ? Math.min(t, r ? r.tp : 0) * 4 + slide : 0;
+    const bx = 120 + slide, bw = 130, bh = 54, top = 120, hx = bx + bw + 120 + (pull - slide) * 0.25;
+    let s = `<svg viewBox="0 0 640 200" role="img" aria-label="Block on ${look.surfName} pulled by a force sensor"><rect x="0" y="0" width="640" height="200" fill="var(--tint)"/>`;
+    s += `<rect x="10" y="${top}" width="620" height="22" fill="${look.top}" stroke="${look.edge}"/><rect x="40" y="${top + 22}" width="14" height="58" fill="${look.edge}"/><rect x="586" y="${top + 22}" width="14" height="58" fill="${look.edge}"/>`;
+    s += `<rect x="${bx}" y="${top - bh}" width="${bw}" height="${bh}" rx="4" fill="${look.block}" stroke="#15232b" stroke-width="1.5"/>`;
+    s += `<text x="${bx + bw / 2}" y="${top - bh / 2 + 5}" font-size="14" text-anchor="middle" fill="${look.block === "#2b2b2b" ? "#ffffff" : "#15232b"}">${SM.g} g</text>`;
+    s += `<line x1="${bx + bw}" y1="${top - 27}" x2="${hx}" y2="${top - 27}" stroke="var(--ink)" stroke-width="2"/>`;
+    s += `<rect x="${hx}" y="${top - 46}" width="70" height="38" rx="6" fill="#1e7b3c" stroke="#15232b"/><rect x="${hx + 8}" y="${top - 40}" width="54" height="20" rx="3" fill="#d9f2df"/>`;
+    s += `<text x="${hx + 35}" y="${top - 25}" font-size="12" text-anchor="middle" fill="#15232b" font-family="ui-monospace, monospace">sensor</text>`;
+    s += `<text x="20" y="28" font-size="15" fill="var(--ink)" font-weight="700">${look.blockName[0].toUpperCase() + look.blockName.slice(1)} on ${look.surfName}</text>`;
+    return s + `</svg>`;
+  }
+  function forceGraph() {
+    const r = SM.run, W = 640, H = 290, L = 58, R = 16, T = 14, Bm = 42, pw = W - L - R, ph = H - T - Bm;
+    const peak = r ? Math.max(...r.pts.map(p => p.F)) : 1, sy = niceStep(peak * 1.2), ym = Math.max(sy, Math.ceil(peak * 1.2 / sy) * sy), xm = SIMT;
+    const X = v => L + v / xm * pw, Y = v => T + ph - v / ym * ph;
+    let s = `<svg viewBox="0 0 ${W} ${H}" id="fgraph" role="img" aria-label="Force versus time graph" style="touch-action:none;cursor:crosshair">`;
+    for (let v = 0; v <= xm + 1e-9; v += 1) s += `<line x1="${X(v)}" y1="${T}" x2="${X(v)}" y2="${T + ph}" stroke="var(--grid)"/><text x="${X(v)}" y="${T + ph + 17}" font-size="12" text-anchor="middle" fill="var(--muted)">${v}</text>`;
+    for (let v = 0; v <= ym + 1e-9; v += sy) s += `<line x1="${L}" y1="${Y(v)}" x2="${L + pw}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${L - 8}" y="${Y(v) + 4}" font-size="12" text-anchor="end" fill="var(--muted)">${Number(v.toFixed(6))}</text>`;
+    s += `<line x1="${L}" y1="${T + ph}" x2="${L + pw}" y2="${T + ph}" stroke="var(--ink)" stroke-width="1.5"/><line x1="${L}" y1="${T}" x2="${L}" y2="${T + ph}" stroke="var(--ink)" stroke-width="1.5"/>`;
+    s += `<text x="${L + pw / 2}" y="${H - 8}" font-size="13" text-anchor="middle" fill="var(--ink)">Time (s)</text><text transform="translate(16 ${T + ph / 2}) rotate(-90)" font-size="13" text-anchor="middle" fill="var(--ink)">Force (N)</text>`;
+    if (r && SM.sel && !SM.playing) { const [a, b] = SM.sel; s += `<rect x="${X(Math.min(a, b))}" y="${T}" width="${Math.abs(X(b) - X(a))}" height="${ph}" fill="var(--acc)" opacity="0.15"/>`; }
+    if (r) { const shown = r.pts.filter(p => p.t <= SM.t + 1e-9); s += `<polyline points="${shown.map(p => `${X(p.t).toFixed(1)},${Y(p.F).toFixed(1)}`).join(" ")}" fill="none" stroke="var(--acc)" stroke-width="2.2"/>`; }
+    if (r && SM.hover != null && !SM.playing) { const p = r.pts.reduce((b, q) => Math.abs(q.t - SM.hover) < Math.abs(b.t - SM.hover) ? q : b, r.pts[0]);
+      s += `<line x1="${X(p.t)}" y1="${T}" x2="${X(p.t)}" y2="${T + ph}" stroke="var(--muted)" stroke-dasharray="4 3"/><circle cx="${X(p.t)}" cy="${Y(p.F)}" r="4.5" fill="var(--acc)"/>
+        <text x="${Math.min(X(p.t) + 8, W - 130)}" y="${T + 16}" font-size="13" font-weight="700" fill="var(--ink)">t = ${p.t.toFixed(2)} s, F = ${p.F.toFixed(2)} N</text>`; }
+    return s + `</svg>`;
+  }
+  const graphX = e => { const svg = $("fgraph"), r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 640; return Math.max(0, Math.min(SIMT, (x - 58) / (640 - 58 - 16) * SIMT)); };
+  function simStats() {
+    if (!SM.run || SM.playing) return SM.run ? "Running…" : "Press Start to collect a run.";
+    if (!SM.sel || Math.abs(SM.sel[1] - SM.sel[0]) < 0.1) return "Drag across the graph (or enter times below) to select a region and see its statistics.";
+    const [a, b] = [Math.min(...SM.sel), Math.max(...SM.sel)], pts = SM.run.pts.filter(p => p.t >= a - 1e-9 && p.t <= b + 1e-9);
+    if (!pts.length) return "No data in that region.";
+    const F = pts.map(p => p.F), mean = F.reduce((x, y) => x + y, 0) / F.length;
+    return `Selected ${a.toFixed(2)} s to ${b.toFixed(2)} s: <b>max = ${Math.max(...F).toFixed(2)} N</b>, <b>mean = ${mean.toFixed(2)} N</b>, min = ${Math.min(...F).toFixed(2)} N (${F.length} points)`;
+  }
+  function simHTML() {
+    const cur = SM.run && SM.playing ? SM.run.pts.reduce((b, q) => q.t <= SM.t ? q : b, SM.run.pts[0]).F : SM.run ? SM.run.pts[SM.run.pts.length - 1].F : 0;
+    return `<div class="sim panel" style="padding:12px 14px;margin:10px 0">
+      <h3 style="margin-top:0">Friction Simulator</h3>
+      <div class="bar"><label>Surfaces <select id="simsurf" ${SM.playing ? "disabled" : ""}>${SURF.map(sf => `<option value="${sf.id}" ${SM.surf === sf.id ? "selected" : ""}>${sf.name}</option>`).join("")}</select></label>
+        <span>Mass <button class="btn ghost" id="mdn" aria-label="Less mass" ${SM.playing ? "disabled" : ""}>▼</button> <b id="mval" style="display:inline-block;min-width:4.5em;text-align:center">${SM.g} g</b> <button class="btn ghost" id="mup" aria-label="More mass" ${SM.playing ? "disabled" : ""}>▲</button></span>
+        <button class="btn" id="simstart" ${SM.playing ? "disabled" : ""}>Start</button>
+        <span class="m" style="font-size:1.4rem;font-weight:700;background:#d9f2df;color:#15232b;border:2px solid #1e7b3c;border-radius:6px;padding:0 10px" id="sread">${cur.toFixed(2)} N</span></div>
+      <div id="scene">${simScene(SM.t)}</div>
+      <div id="fgwrap">${forceGraph()}</div>
+      <p class="hint" id="sstats">${simStats()}</p>
+      <div class="bar"><label>Select from <input type="text" class="num" id="sel1" value="${SM.sel ? Math.min(...SM.sel).toFixed(2) : ""}" inputmode="decimal" aria-label="Region start time"> s</label><label>to <input type="text" class="num" id="sel2" value="${SM.sel ? Math.max(...SM.sel).toFixed(2) : ""}" inputmode="decimal" aria-label="Region end time"> s</label><button class="btn ghost" id="selgo">Select</button></div>
+      <p class="hint">Max static friction F<sub>fs-max</sub> is the peak, just before the block starts to slide. Mean kinetic friction F<sub>fk</sub> is the mean while it slides at steady speed.</p></div>`;
+  }
+  function simFrame() { if ($("scene")) $("scene").innerHTML = simScene(SM.t); if ($("fgwrap")) $("fgwrap").innerHTML = forceGraph();
+    const r = SM.run; if (r && $("sread")) { const p = r.pts.reduce((b, q) => q.t <= SM.t ? q : b, r.pts[0]); $("sread").textContent = p.F.toFixed(2) + " N"; }
+    if ($("sstats")) $("sstats").innerHTML = simStats(); }
+  function bindSim() {
+    if (!$("simstart")) return;
+    $("simsurf").addEventListener("change", e => { SM.surf = e.target.value; simFrame(); });
+    const setM = d => { SM.g = Math.max(100, Math.min(2000, SM.g + d)); $("mval").textContent = SM.g + " g"; if (!SM.run || SM.run.grams !== SM.g) simFrame(); };
+    $("mdn").addEventListener("click", e => setM(e.shiftKey ? -100 : -10)); $("mup").addEventListener("click", e => setM(e.shiftKey ? 100 : 10));
+    $("simstart").addEventListener("click", () => { SM.run = makeRun(SM.surf, SM.g); SM.t = 0; SM.sel = null; SM.hover = null; SM.playing = true; render();
+      const t0 = performance.now(); const step = now => { SM.t = Math.min(SIMT, (now - t0) / 1000); simFrame();
+        if (SM.t < SIMT) requestAnimationFrame(step); else { SM.playing = false; render(); } }; requestAnimationFrame(step); });
+    const g = () => $("fgraph"); let dragging = false;
+    $("fgwrap").addEventListener("pointerdown", e => { if (!SM.run || SM.playing || !g()) return; dragging = true; const x = graphX(e); SM.sel = [x, x]; e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId); simFrame(); });
+    $("fgwrap").addEventListener("pointermove", e => { if (!SM.run || SM.playing || !g()) return; const x = graphX(e); SM.hover = x; if (dragging) SM.sel[1] = x; simFrame(); });
+    const end = () => { if (!dragging) return; dragging = false; $("sel1").value = SM.sel ? Math.min(...SM.sel).toFixed(2) : ""; $("sel2").value = SM.sel ? Math.max(...SM.sel).toFixed(2) : ""; };
+    $("fgwrap").addEventListener("pointerup", end); $("fgwrap").addEventListener("pointercancel", end);
+    $("fgwrap").addEventListener("pointerleave", () => { SM.hover = null; if (!dragging) simFrame(); });
+    $("selgo").addEventListener("click", () => { const a = parse($("sel1").value), b = parse($("sel2").value); if (isFinite(a) && isFinite(b)) { SM.sel = [Math.max(0, a), Math.min(SIMT, b)]; simFrame(); } });
+  }
+
+  const liveGraphs = () => [["s", "Max Static Friction Force vs Normal Force"], ["k", "Mean Kinetic Friction Force vs Normal Force"]]
+    .map(([key, title]) => `<div class="graph"><h3>${title}</h3>${graphSVG(key, false)}<p class="hint" style="margin:4px 0 0">${SURF.map(sf => `<span style="white-space:nowrap;margin-right:12px"><span class="sw" style="background:var(${sf.col})"></span>${sf.name} (${points(sf.id, key).length})</span>`).join(" ")}</p></div>`).join("");
+  const updateLive = () => { if ($("livegraphs")) $("livegraphs").innerHTML = liveGraphs(); };
+
+  // ---------- rendering ----------
+  function renderNav() {
+    const u = unlocked();
+    $("secnav").innerHTML = SECS.map((s, k) => `<li><button data-k="${k}" class="${S.done[s.id] ? "done" : ""}" ${k === view ? 'aria-current="step"' : ""} ${k > u || (k > 0 && !S.name) ? "disabled" : ""}>${s.title}</button></li>`).join("");
+    $("who").textContent = S.name ? `${S.name}, period ${S.period}` : "";
+  }
+  const nextBar = id => `<div class="nav"><button class="btn ghost" id="prev" ${view === 0 ? "disabled" : ""}>◀ Back</button><button class="btn" id="next" ${S.done[id] ? "" : "disabled"}>Next ▶</button></div>${S.done[id] ? "" : `<p class="hint" style="text-align:right">Finish this section to go on.</p>`}`;
+  const rankSel = (name, val, cls = "") => `<select data-r="${name}" class="${cls}" aria-label="Rank"><option value="">–</option>${[1, 2, 3, 4].map(n => `<option ${String(val) === String(n) ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+
+  function render() {
+    renderNav(); const id = SECS[view].id; let h = "";
+    if (id === "start") {
+      h = `<h2>Start</h2><p>Enter your name and class period. They go on the PDF you turn in, and <b>can’t be changed later</b>.</p>
+        ${S.name ? `<p><b>Name:</b> ${esc(S.name)} &nbsp; <b>Period:</b> ${esc(S.period)}</p>` : `<div class="bar"><label>Name <input type="text" id="nm" autocomplete="name" style="min-width:220px"></label><label>Period <input type="text" id="pd" style="width:6ch"></label><button class="btn" id="go1">Start</button></div><p class="fb bad" id="sfb"></p>`}
+        <div class="note">In Part 2 you’ll use the Friction Simulator on this page to measure friction for four surface pairs, graph your data, and find the coefficients of friction from the slopes. Your work saves automatically in this browser.</div>${S.name ? nextBar("start") : ""}`;
+    }
+    if (id === "predict") { const locked = S.done.predict;
+      h = `<h2>1. Predict</h2><p>Before collecting any data, predict the stickiness of each surface pair. Rank them from <b>1 = least sticky</b> to <b>4 = most sticky</b>, using each number once.</p>
+        <table class="tbl"><thead><tr><th>Surface-surface interaction</th><th>Predicted rank</th></tr></thead><tbody>${SURF.map(s => `<tr><td><span class="sw" style="background:var(${s.col})"></span>${s.name}</td><td>${locked ? `<b>${S.rank[s.id]}</b>` : rankSel(s.id, S.rank[s.id])}</td></tr>`).join("")}</tbody></table>
+        ${locked ? `<p class="fb ok">Your predictions are locked in. Now collect data to test them.</p>` : `<button class="btn" id="lock">Lock in my predictions</button><p class="fb bad" id="pfb"></p><p class="hint">Once locked, predictions can’t be changed.</p>`}${nextBar("predict")}`;
+    }
+    if (id === "data") { const d = S.data[tab], sf = SURF.find(s => s.id === tab);
+      h = `<h2>2. Collect data</h2><p>Use the Friction Simulator below. For each surface pair, run trials with increasing mass and record the max static and mean kinetic friction forces. You may split the work with your table group using the <a href="${SHEET}" target="_blank" rel="noopener">shared Google Sheet</a>.</p>
+        ${simHTML()}
+        <div class="note">For each trial, record the normal force <b>F<sub>N</sub> = mg</b> (the simulator shows grams: 270 g → F<sub>N</sub> = 0.270 kg × 9.81 N/kg = 2.65 N; you can type the calculation, like 0.270*9.81) and the friction force read from the graph. You must collect <b>at least one full set (5 trials in both tables)</b> yourself. Each table needs at least 3 trials for its graph. To use group data, copy the cells from the shared sheet and paste them in (click the first box to fill, then paste).</div>
+        <div class="tabs" role="tablist">${SURF.map(s => `<button class="tab" role="tab" data-tab="${s.id}" aria-selected="${s.id === tab}"><span class="sw" style="background:var(${s.col})"></span>${s.name}${surfDone(s.id) ? `<span class="st">✓</span>` : ""}</button>`).join("")}</div>
+        <h3>Data tables: ${sf.name}</h3>
+        <div class="choices" role="radiogroup" aria-label="Who collected this data">${[["me", "I collected this data"], ["group", "From my group (shared sheet)"]].map(([v, t]) => `<label><input type="radio" name="by" value="${v}" ${d.by === v ? "checked" : ""}> ${t}</label>`).join("")}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:24px">${[["s", "not moving", "Max Static<br>Friction Force<br>F<sub>fs-max</sub> (N)"], ["k", "moving", "Mean Kinetic<br>Friction Force<br>F<sub>fk</sub> (N)"]].map(([key, state, head]) => {
+          const t = TBL[key], fbt = (d.fb || {})[t] || {};
+          return `<div><h3 style="margin-top:6px">${sf.name} (${state})</h3><table class="tbl"><thead><tr><th>Trial #</th><th>Normal Force<br>F<sub>N</sub> (N)</th><th>${head}</th></tr></thead>
+          <tbody>${d[t].map((r, i) => { const st = fbt[i] || {}; const cell = c => `<td><input type="text" class="num ${st[c] ? (st[c] === "ok" ? "ok" : "bad") : ""}" data-t="${t}" data-row="${i}" data-c="${c}" value="${esc(r[c])}" inputmode="decimal" aria-label="${state} trial ${i + 1} ${c === "N" ? "normal force" : "friction force"}" title="${st[c] && st[c] !== "ok" ? esc(st[c]) : ""}"></td>`;
+            return `<tr><td>${i + 1}</td>${cell("N")}${cell("f")}</tr>`; }).join("")}</tbody></table></div>`; }).join("")}</div>
+        <button class="btn ghost" id="chkdata">Check these tables</button><p class="fb ${d.msg ? (d.msg.startsWith("✓") ? "ok" : d.msg.startsWith("Pasted") ? "" : "bad") : ""}">${esc(d.msg || "")}</p>
+        <p class="hint">${SURF.map(s => `${s.name}: ${surfDone(s.id) ? `✓ ${points(s.id, "s").length} + ${points(s.id, "k").length} trials${S.data[s.id].by === "me" ? " (mine)" : ""}` : "not yet"}`).join(" · ")}</p>
+        <h3>Your graphs so far</h3><p class="hint">Each point appears as soon as its row is complete and matches the simulator. You’ll add the curve fits in the next section.</p>
+        <div class="graphs" id="livegraphs">${liveGraphs()}</div>${nextBar("data")}`;
+    }
+    if (id === "graphs") { const fitsOn = S.fits;
+      const box = key => `<div class="graph"><h3>${key === "s" ? "Max Static Friction Force vs Normal Force" : "Mean Kinetic Friction Force vs Normal Force"}</h3>${graphSVG(key, fitsOn[key])}
+        <div class="bar">${fitsOn[key] ? "" : `<button class="btn ghost" data-fit="${key}">Add linear curve fit</button>`}</div>
+        ${fitsOn[key] ? `<table class="tbl"><thead><tr><th>Curve fit: y = Ax + B</th><th>A (slope)</th><th>B</th></tr></thead><tbody>${SURF.map(sf => { const f = fit(points(sf.id, key), key); return `<tr><td><span class="sw" style="background:var(${sf.col})"></span>${sf.name}</td><td>${f ? sig(f.A, 4) : "–"}</td><td>${f ? sig(f.B, 3) : "–"}</td></tr>`; }).join("")}</tbody></table>` : ""}</div>`;
+      const sl = S.slopes;
+      h = `<h2>3. Graphs and slopes</h2><p>Each colour is one surface pair. Add a linear curve fit to each graph, then record each slope (A) in the table below.</p>
+        <div class="graphs">${box("s")}${box("k")}</div>
+        <h3>Results</h3><div class="wrap"><table class="tbl"><thead><tr><th>Predicted rank</th><th>Surface-surface interaction</th><th>Slope of graph:<br>Max Static Friction</th><th>Slope of graph:<br>Mean Kinetic Friction</th></tr></thead>
+        <tbody>${SURF.map(sf => { const st = (S.slopeFb || {})[sf.id] || {}; return `<tr><td>${S.rank[sf.id] || "–"}</td><td><span class="sw" style="background:var(${sf.col})"></span>${sf.name}</td>
+          <td><input type="text" class="num ${st.s ? (st.s === "ok" ? "ok" : "bad") : ""}" data-sl="${sf.id}" data-c="s" value="${esc(sl[sf.id].s)}" inputmode="decimal" aria-label="${sf.name} static slope"></td>
+          <td><input type="text" class="num ${st.k ? (st.k === "ok" ? "ok" : "bad") : ""}" data-sl="${sf.id}" data-c="k" value="${esc(sl[sf.id].k)}" inputmode="decimal" aria-label="${sf.name} kinetic slope"></td></tr>`; }).join("")}</tbody></table></div>
+        <button class="btn ghost" id="chksl">Check my slopes</button><p class="fb ${S.slMsg ? (S.slMsg.startsWith("Correct") ? "ok" : "bad") : ""}">${esc(S.slMsg || "")}</p>${nextBar("graphs")}`;
+    }
+    if (id === "compare") { const st = S.measFb || {};
+      h = `<h2>4. Compare</h2><p>Rank the surface pairs by your <b>measured</b> stickiness (the coefficient of friction, μ), from 1 = least sticky to 4 = most sticky, and compare with your predictions.</p>
+        <table class="tbl"><thead><tr><th>Surface-surface interaction</th><th>μ<sub>s</sub></th><th>μ<sub>k</sub></th><th>Predicted rank</th><th>Measured rank</th></tr></thead>
+        <tbody>${SURF.map(sf => `<tr><td><span class="sw" style="background:var(${sf.col})"></span>${sf.name}</td><td>${esc(S.slopes[sf.id].s)}</td><td>${esc(S.slopes[sf.id].k)}</td><td>${S.rank[sf.id] || "–"}</td><td>${rankSel("m-" + sf.id, S.meas[sf.id], st[sf.id] ? (st[sf.id] === "ok" ? "ok" : "bad") : "")}</td></tr>`).join("")}</tbody></table>
+        <p><b>How did your predictions compare with your results? Which result surprised you most, and why?</b></p>
+        <textarea id="refl" aria-label="Reflection">${esc(S.refl || "")}</textarea>
+        <button class="btn ghost" id="chkcmp">Check</button><p class="fb ${S.cmpMsg ? (S.cmpMsg.startsWith("Correct") ? "ok" : "bad") : ""}">${esc(S.cmpMsg || "")}</p>${nextBar("compare")}`;
+    }
+    if (id === "part3") { const q = S.q, fb = S.qfb || {};
+      const ta = (k, label, opt) => `<textarea data-q="${k}" aria-label="${esc(label)}">${esc(q[k] || "")}</textarea>${fb[k] && fb[k] !== "ok" ? `<p class="fb bad">${esc(fb[k])}</p>` : ""}`;
+      const num = (k, label, unit) => `<label class="m">${label} <input type="text" class="num ${fb[k] ? (fb[k] === "ok" ? "ok" : "bad") : ""}" data-q="${k}" value="${esc(q[k] || "")}" inputmode="decimal"> ${unit}</label>`;
+      const fbl = k => fb[k] && fb[k] !== "ok" ? `<p class="fb bad">${esc(fb[k])}</p>` : "";
+      h = `<h2>5. Part 3: Analysis</h2>
+        <div class="q"><p>1. What are the units of the slope of each graph? (slope = rise / run)</p>
+          <div class="choices">${[["N", "N"], ["Nkg", "N/kg"], ["none", "No units: N/N cancels"], ["ms2", "m/s²"]].map(([v, t]) => `<label class="${q.q1 === v ? (v === "none" ? "right" : "wrong") : ""}"><input type="radio" name="q1" value="${v}" ${q.q1 === v ? "checked" : ""}> ${t}</label>`).join("")}</div>${fbl("q1")}
+          <div class="note">The slope of a friction vs normal force graph is the <b>coefficient of friction</b>, μ (“mew”): μ<sub>s</sub> while not sliding (static) and μ<sub>k</sub> once sliding (kinetic).</div></div>
+        <div class="q"><p>2. The line in nPlot is y = Ax + B. With y = F<sub>fk</sub>, x = F<sub>N</sub> and A = μ<sub>k</sub>, the equation for kinetic friction is <span class="m">F<sub>fk</sub> = μ<sub>k</sub>F<sub>N</sub></span>.</p>
+          <p class="hint">The y-intercept B is the friction force when F<sub>N</sub> = 0 (the surfaces aren’t touching), so it should be very close to zero. Your Part 1 results (White Plastic on the whiteboard) are used in questions 3 and 5:</p>
+          <div class="bar">${num("mus", "Part 1 μ<sub>s</sub> =", "")}${num("muk", "Part 1 μ<sub>k</sub> =", "")}</div>${fbl("mus")}${fbl("muk")}</div>
+        <div class="q"><p>3. Use F<sub>fk</sub> = μ<sub>k</sub>F<sub>N</sub> to predict the kinetic friction force when a mass of 5.0 kg is added to the White Plastic friction box on a whiteboard. Show your work.</p>
+          <div class="bar">${num("q3N", "F<sub>N</sub> =", "N")}${num("q3", "F<sub>fk</sub> =", "N")}</div>${fbl("q3N")}${fbl("q3")}${ta("q3w", "Work for question 3")}</div>
+        <div class="q"><p>4. Describe the relationship between the kinetic friction force and the normal force in a sentence. (Think proportionally: what happens to F<sub>fk</sub> if F<sub>N</sub> is doubled?)</p>${ta("q4", "Answer to question 4")}</div>
+        <div class="note">Static friction matches the force trying to cause motion, up to a maximum: <span class="m">F<sub>fs</sub> ≤ μ<sub>s</sub>F<sub>N</sub></span>, so <span class="m">F<sub>fs-max</sub> = μ<sub>s</sub>F<sub>N</sub></span>. Once moving, use kinetic friction.</div>
+        <div class="q"><p>5. Predict the minimum force required to start the friction tray moving if a total mass of 5.0 kg is added to the White Plastic friction box. Show your work.</p>
+          <div class="bar">${num("q5", "F<sub>fs-max</sub> =", "N")}</div>${fbl("q5")}${ta("q5w", "Work for question 5")}</div>
+        <div class="q"><p>6. Describe the relationship between the maximum static friction force and the normal force in a sentence. (What happens to F<sub>fs-max</sub> if F<sub>N</sub> is doubled?)</p>${ta("q6", "Answer to question 6")}</div>
+        <div class="q"><p>7. Select 5 different surface-surface interactions from the <a href="${OPENSTAX}" target="_blank" rel="noopener">OpenStax HS physics table</a> and list their coefficients of friction.</p>
+          <div class="wrap"><table class="tbl"><thead><tr><th>Surface-surface interaction (system)</th><th>μ<sub>s</sub></th><th>μ<sub>k</sub></th></tr></thead><tbody>${q.q7.map((r, i) => `<tr><td><input type="text" data-q7="${i}" data-c="sys" value="${esc(r.sys)}" style="min-width:16em" aria-label="System ${i + 1}"></td><td><input type="text" class="num" data-q7="${i}" data-c="ms" value="${esc(r.ms)}" aria-label="mu s ${i + 1}"></td><td><input type="text" class="num" data-q7="${i}" data-c="mk" value="${esc(r.mk)}" aria-label="mu k ${i + 1}"></td></tr>`).join("")}</tbody></table></div>${fbl("q7")}</div>
+        <div class="q"><p>8. Tables of coefficients of friction rarely list more than two decimal places. Based on your experience with this lab, why do you think that is?</p>${ta("q8", "Answer to question 8")}</div>
+        <div class="q"><p>9. How does μ<sub>s</sub> compare to μ<sub>k</sub> for the surface-surface interactions listed and for your data from this lab?</p>${ta("q9", "Answer to question 9")}</div>
+        <div class="q"><p>10. (Optional, if you have time) Speed and surface area might affect friction. Design an experiment to test one of these: describe the setup and record your data.</p>${ta("q10", "Answer to question 10")}</div>
+        <button class="btn ghost" id="chkq">Check my answers</button><p class="fb ${S.qMsg ? (S.qMsg.startsWith("All") ? "ok" : "bad") : ""}">${esc(S.qMsg || "")}</p>${nextBar("part3")}`;
+    }
+    if (id === "finish") {
+      h = `<h2>Finish</h2><p>Nice work, ${esc(S.name)}! Download your PDF and submit it on Canvas.</p>
+        <div class="bar"><button class="btn" id="pdf">Download PDF for Canvas</button></div><p class="hint">The PDF includes your predictions, all four data tables, both graphs with curve fits, your slopes and rankings, and your Part 3 answers.</p>
+        <div class="nav"><button class="btn ghost" id="prev">◀ Back</button><span></span></div>`;
+    }
+    $("stage").innerHTML = h; bind(id);
+  }
+
+  function goTo(k) { view = k; render(); window.scrollTo({ top: $("stage").getBoundingClientRect().top + scrollY - 12, behavior: "smooth" }); }
+  function bind(id) {
+    if ($("prev")) $("prev").addEventListener("click", () => goTo(Math.max(0, view - 1)));
+    if ($("next")) $("next").addEventListener("click", () => goTo(Math.min(SECS.length - 1, view + 1)));
+    if (id === "start" && $("go1")) { const go = () => { const n = $("nm").value.trim(), p = $("pd").value.trim();
+        if (n.length < 2 || !p) { $("sfb").textContent = "Enter your name and class period."; return; } S.name = n; S.period = p; S.done.start = true; save(); render(); };
+      $("go1").addEventListener("click", go); ["nm", "pd"].forEach(i => $(i).addEventListener("keydown", e => { if (e.key === "Enter") go(); })); }
+    if (id === "predict" && $("lock")) {
+      $("stage").querySelectorAll("[data-r]").forEach(sel => sel.addEventListener("change", e => { S.rank[e.target.dataset.r] = e.target.value; save(); }));
+      $("lock").addEventListener("click", () => { const v = SURF.map(s => S.rank[s.id]);
+        if (v.some(x => !x)) { $("pfb").textContent = "Rank all four surface pairs."; return; }
+        if (new Set(v).size < 4) { $("pfb").textContent = "Use each rank 1 to 4 once."; return; }
+        S.done.predict = true; save(); render(); }); }
+    if (id === "data") {
+      bindSim();
+      $("stage").querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; render(); }));
+      $("stage").querySelectorAll("input[name=by]").forEach(r => r.addEventListener("change", e => { S.data[tab].by = e.target.value; save(); }));
+      // pasting a block copied from a spreadsheet (tab- and line-separated) fills across and down from this box
+      const COLS = ["N", "f"];
+      $("stage").querySelectorAll("[data-row]").forEach(x => x.addEventListener("paste", e => {
+        const txt = (e.clipboardData || window.clipboardData).getData("text"); if (!txt || !/[\t\n]/.test(txt.trim())) return;   // one value: paste normally
+        e.preventDefault();
+        let rows = txt.replace(/\r/g, "").split("\n").map(l => l.split("\t").map(c => c.trim())).filter(r => r.some(c => c !== ""));
+        rows = rows.filter(r => r.some(c => isFinite(parse(c))));                         // skip heading rows
+        const r0 = +e.target.dataset.row, c0 = COLS.indexOf(e.target.dataset.c), room = COLS.length - c0;
+        const isTrialCol = rows.length && rows.every((r, i) => /^\d+$/.test(r[0]) && +r[0] >= 1 && +r[0] <= 10) && rows[0].length > room;
+        if (isTrialCol) rows = rows.map(r => r.slice(1));                                  // a leading Trial column (1, 2, 3…)
+        const d = S.data[tab], T = d[e.target.dataset.t]; let used = 0;
+        rows.forEach((r, i) => { const ri = r0 + i; if (ri >= T.length) return; used++;
+          r.slice(0, room).forEach((v, j) => { T[ri][COLS[c0 + j]] = v; }); });
+        d.checked = false; d.fb = {}; S.done.data = false; S.done.graphs = false; S.done.compare = false;
+        d.msg = rows.length > used ? `Pasted ${used} rows (the table has room for 5 trials from here). Press Check these tables.` : `Pasted ${used} ${used === 1 ? "row" : "rows"}. Press Check these tables.`;
+        save(); render(); }));
+      $("stage").querySelectorAll("[data-row]").forEach(x => x.addEventListener("input", e => { S.data[tab][e.target.dataset.t][+e.target.dataset.row][e.target.dataset.c] = e.target.value; updateLive(); S.data[tab].checked = false;
+        S.done.data = false; S.done.graphs = false; S.done.compare = false; save(); }));   // changed data: check again, and re-check the slopes
+      $("chkdata").addEventListener("click", () => { const d = S.data[tab]; d.fb = { st: {}, mv: {} }; let bad = 0, firstWhy = ""; const full = { s: 0, k: 0 };
+        ["s", "k"].forEach(key => { const t = TBL[key]; d[t].forEach((r, i) => { const st = rowState(r, tab, key); if (st.empty) return; d.fb[t][i] = st;
+          if (st.complete) full[key]++; else { bad++; firstWhy = firstWhy || [st.N, st.f].find(v => v !== "ok"); } }); });
+        if (!d.by) d.msg = "Choose who collected this data.";
+        else if (bad) d.msg = `Fix the highlighted cells. ${firstWhy}`;
+        else if (full.s < 3 || full.k < 3) d.msg = "Enter at least 3 complete trials in each table.";
+        else if (d.by === "me" && (full.s < 5 || full.k < 5)) d.msg = "You collected this set yourself, so record all 5 trials in both tables.";
+        else d.msg = `✓ ${full.s} + ${full.k} trials recorded.`;
+        d.checked = d.msg.startsWith("✓");
+        const mine = SURF.some(s => S.data[s.id].by === "me" && surfDone(s.id) && points(s.id, "s").length >= 5 && points(s.id, "k").length >= 5);
+        const all = SURF.every(s => surfDone(s.id));
+        S.done.data = all && mine;
+        if (all && !mine && d.checked) d.msg += " Remember: at least one full set (5 trials in both tables) must be your own.";
+        save(); render(); });
+    }
+    if (id === "graphs") {
+      $("stage").querySelectorAll("[data-fit]").forEach(b => b.addEventListener("click", () => { S.fits[b.dataset.fit] = true; save(); render(); }));
+      $("stage").querySelectorAll("[data-sl]").forEach(x => x.addEventListener("input", e => { S.slopes[e.target.dataset.sl][e.target.dataset.c] = e.target.value; save(); }));
+      $("chksl").addEventListener("click", () => { S.slopeFb = {}; let bad = 0;
+        if (!S.fits.s || !S.fits.k) { S.slMsg = "Add a linear curve fit to both graphs first."; save(); render(); return; }
+        SURF.forEach(sf => { S.slopeFb[sf.id] = {}; ["s", "k"].forEach(key => { const f = fit(points(sf.id, key), key), x = parse(S.slopes[sf.id][key]);
+          const ok = f && isFinite(x) && Math.abs(x - f.A) <= Math.max(0.006, 0.02 * Math.abs(f.A)); S.slopeFb[sf.id][key] = ok ? "ok" : "bad"; if (!ok) bad++; }); });
+        S.slMsg = bad ? `Check the highlighted ${bad === 1 ? "slope" : "slopes"}: use A from the curve fit for that colour and graph.` : "Correct! These slopes are your coefficients of friction, μs and μk.";
+        S.done.graphs = !bad; if (bad) S.done.compare = false; save(); render(); });
+    }
+    if (id === "compare") {
+      $("stage").querySelectorAll("[data-r]").forEach(sel => sel.addEventListener("change", e => { S.meas[e.target.dataset.r.slice(2)] = e.target.value; save(); }));
+      $("refl").addEventListener("input", e => { S.refl = e.target.value; save(); });
+      $("chkcmp").addEventListener("click", () => { S.measFb = {};
+        const order = key => { const v = SURF.map(sf => ({ id: sf.id, x: parse(S.slopes[sf.id][key]) })).sort((a, b) => a.x - b.x); const r = {}; v.forEach((o, i) => { r[o.id] = i + 1; }); return r; };
+        const byK = order("k"), byS = order("s"), m = S.meas;
+        const okK = SURF.every(sf => +m[sf.id] === byK[sf.id]), okS = SURF.every(sf => +m[sf.id] === byS[sf.id]), ref = byK;
+        SURF.forEach(sf => { S.measFb[sf.id] = okK || okS ? "ok" : (+m[sf.id] === ref[sf.id] ? "ok" : "bad"); });
+        if (SURF.some(sf => !m[sf.id])) S.cmpMsg = "Rank all four surface pairs by your measured μ.";
+        else if (!(okK || okS)) S.cmpMsg = "Check your ranking: a larger μ means stickier (rank 1 = smallest μ).";
+        else if ((S.refl || "").trim().length < 40) S.cmpMsg = "Write a few sentences comparing your predictions with your results.";
+        else S.cmpMsg = "Correct! Your ranking matches your measured coefficients.";
+        S.done.compare = S.cmpMsg.startsWith("Correct"); save(); render(); });
+    }
+    if (id === "part3") {
+      $("stage").querySelectorAll("[data-q]").forEach(x => x.addEventListener("input", e => { S.q[e.target.dataset.q] = e.target.value; save(); }));
+      $("stage").querySelectorAll("input[name=q1]").forEach(r => r.addEventListener("change", e => { S.q.q1 = e.target.value; save(); render(); }));
+      $("stage").querySelectorAll("[data-q7]").forEach(x => x.addEventListener("input", e => { S.q.q7[+e.target.dataset.q7][e.target.dataset.c] = e.target.value; save(); }));
+      $("chkq").addEventListener("click", () => { const q = S.q, fb = S.qfb = {}; const mus = parse(q.mus), muk = parse(q.muk), FN = 5.0 * G;
+        fb.q1 = q.q1 === "none" ? "ok" : "Rise and run are both forces (N), so the units cancel.";
+        fb.mus = isFinite(mus) && mus > 0 && mus < 3 ? "ok" : "Enter your Part 1 μs (the slope of your Part 1 Max Static Friction graph).";
+        fb.muk = isFinite(muk) && muk > 0 && muk < 3 ? "ok" : "Enter your Part 1 μk (the slope of your Part 1 Mean Kinetic Friction graph).";
+        fb.q3N = close(parse(q.q3N), FN) ? "ok" : "F_N = mg on a level surface, with m = 5.0 kg and g = 9.81 N/kg.";
+        fb.q3 = fb.muk === "ok" && close(parse(q.q3), muk * FN) ? "ok" : "F_fk = μk × F_N, using your Part 1 μk.";
+        fb.q5 = fb.mus === "ok" && close(parse(q.q5), mus * FN) ? "ok" : "F_fs-max = μs × F_N, using your Part 1 μs.";
+        ["q3w", "q5w"].forEach(k => { fb[k] = (q[k] || "").trim().length >= 8 ? "ok" : "Show your work."; });
+        ["q4", "q6", "q8", "q9"].forEach(k => { fb[k] = (q[k] || "").trim().length >= 25 ? "ok" : "Answer in a complete sentence or two."; });
+        fb.q7 = q.q7.every(r => r.sys.trim().length >= 3 && isFinite(parse(r.ms)) && isFinite(parse(r.mk))) ? "ok" : "Fill in all 5 rows: the system, μs and μk.";
+        const bad = Object.values(fb).filter(v => v !== "ok").length;
+        S.qMsg = bad ? `${bad} ${bad === 1 ? "answer needs" : "answers need"} attention (see the notes in red).` : "All answers are in. Continue to Finish to download your PDF.";
+        S.done.part3 = !bad; save(); render(); });
+    }
+    if (id === "finish") $("pdf").addEventListener("click", makePDF);
+  }
+  $("secnav").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (!b || b.disabled) return; goTo(+b.dataset.k); });
+
+  // ---------- PDF for Canvas ----------
+  const svgPNG = (svg, w, h) => new Promise(res => { const img = new Image();
+    img.onload = () => { const c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL("image/png")); };
+    img.onerror = () => res(null); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+  async function makePDF() {
+    if (!window.jspdf) { window.print(); return; }
+    const plain = x => String(x == null ? "" : x).replace(/[−–—]/g, "-").replace(/μ/g, "mu").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x00-\xff]/g, "");
+    const doc = new window.jspdf.jsPDF({ unit: "pt", format: "letter" }), PW = 612, PH = 792, Mg = 46, TW = PW - 2 * Mg; let y = Mg;
+    const need = h => { if (y + h > PH - Mg) { doc.addPage(); y = Mg; } };
+    const text = (t, size = 10.5, bold = false, color = [20, 30, 35], x = Mg) => { doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(size); doc.setTextColor(...color);
+      doc.splitTextToSize(plain(t), TW - (x - Mg)).forEach(l => { need(size * 1.4); doc.text(l, x, y + size); y += size * 1.4; }); };
+    const head = t => { y += 8; need(40); text(t, 13, true, [31, 111, 180]); };
+    const table = (cols, rows, widths) => { const rh = 15; need(rh * 2); doc.setFontSize(9); doc.setFont("helvetica", "bold"); doc.setTextColor(20, 30, 35);
+      let x = Mg; cols.forEach((c, i) => { doc.text(plain(c), x, y + 10); x += widths[i]; }); y += rh; doc.setDrawColor(190, 205, 198); doc.line(Mg, y - 3, Mg + widths.reduce((a, b) => a + b, 0), y - 3);
+      doc.setFont("helvetica", "normal"); rows.forEach(r => { need(rh); let x2 = Mg; r.forEach((c, i) => { doc.text(plain(c), x2, y + 10); x2 += widths[i]; }); y += rh; }); y += 4; };
+    const now = new Date();
+    text("Lab: Modeling Friction - Part 2 and Part 3", 16, true);
+    text(`Name: ${S.name}     Period: ${S.period}     Date: ${now.toLocaleDateString()}     Time: ${now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+    head("Part 2: Ranking surface-surface interactions");
+    table(["Predicted rank", "Surface-surface interaction", "Static slope (mu_s)", "Kinetic slope (mu_k)", "Measured rank"],
+      SURF.map(sf => [S.rank[sf.id] || "-", sf.name, S.slopes[sf.id].s || "-", S.slopes[sf.id].k || "-", S.meas[sf.id] || "-"]), [78, 140, 110, 112, 80]);
+    text("Comparison with predictions:", 10.5, true); text(S.refl || "-", 10);
+    SURF.forEach(sf => { const d = S.data[sf.id]; head(`Data table: ${sf.name}  (collected by: ${d.by === "me" ? "me" : d.by === "group" ? "my group" : "-"})`);
+      table(["Trial", "Not moving: F_N (N)", "F_fs-max (N)", "Moving: F_N (N)", "F_fk (N)"],
+        d.st.map((r, i) => [i + 1, r.N || "", r.f || "", d.mv[i].N || "", d.mv[i].f || ""]), [50, 125, 95, 125, 95]); });
+    // graphs with curve fits, in print colours
+    const gs = await svgPNG(graphSVG("s", true, true), 560, 380), gk = await svgPNG(graphSVG("k", true, true), 560, 380);
+    doc.addPage(); y = Mg; head("Graphs with linear curve fits (group data)");
+    const gw = TW, gh = gw * 380 / 560 * 0.62, gww = gh * 560 / 380;
+    [["Max Static Friction Force vs Normal Force", gs, "s"], ["Mean Kinetic Friction Force vs Normal Force", gk, "k"]].forEach(([t, im, key]) => {
+      need(gh + 90); text(t, 11, true); if (im) doc.addImage(im, "PNG", Mg, y, gww, gh);
+      let ly = y + 6; SURF.forEach(sf => { const f = fit(points(sf.id, key), key); const [r, g, b] = [1, 3, 5].map(i => parseInt(sf.hex.slice(i, i + 2), 16));
+        doc.setFillColor(r, g, b); doc.rect(Mg + gww + 12, ly, 8, 8, "F"); doc.setFontSize(9); doc.setTextColor(20, 30, 35);
+        doc.text(plain(sf.name), Mg + gww + 24, ly + 7); doc.text(f ? `y = ${sig(f.A, 4)}x ${f.B < 0 ? "-" : "+"} ${sig(Math.abs(f.B), 3)}` : "-", Mg + gww + 24, ly + 18); ly += 30; });
+      y += gh + 12; });
+    head("Part 3: Analysis");
+    const q = S.q, val = raw => { const t = String(raw || "").trim(), n = parse(t); return !t ? "-" : isFinite(n) && !/^[-+]?\d*\.?\d+$/.test(t) ? `${t} = ${sig(n, 3)}` : t; };
+    text(`1. Units of the slope: ${({ N: "N", Nkg: "N/kg", none: "No units: N/N cancels", ms2: "m/s^2" })[q.q1] || "-"}`);
+    text(`Part 1 results (White Plastic on whiteboard): mu_s = ${q.mus || "-"}, mu_k = ${q.muk || "-"}`);
+    text(`3. F_N = ${val(q.q3N)} N;  F_fk = ${val(q.q3)} N`); text(`   Work: ${q.q3w || "-"}`, 10, false, [60, 70, 75]);
+    text(`4. ${q.q4 || "-"}`);
+    text(`5. F_fs-max = ${val(q.q5)} N`); text(`   Work: ${q.q5w || "-"}`, 10, false, [60, 70, 75]);
+    text(`6. ${q.q6 || "-"}`);
+    text("7. Coefficients of friction from OpenStax:");
+    table(["Surface-surface interaction (system)", "mu_s", "mu_k"], q.q7.map(r => [r.sys || "-", r.ms || "-", r.mk || "-"]), [300, 80, 80]);
+    text(`8. ${q.q8 || "-"}`); text(`9. ${q.q9 || "-"}`); text(`10. ${q.q10 || "(optional; not answered)"}`);
+    doc.save(`Friction-Lab-${plain(S.name).replace(/[^A-Za-z0-9]+/g, "-")}-P${plain(S.period).replace(/[^A-Za-z0-9]+/g, "")}.pdf`);
+  }
+
+  // ---------- teacher test tools ----------
+  let TEACHER = !!window.TEACHER_VERSION; try { TEACHER = TEACHER || localStorage.getItem("teacherPreview") === "1"; } catch (e) {}
+  function fillData() {
+    if (!S.name) { S.name = "Teacher test"; S.period = "T"; }
+    S.done.start = true;
+    if (!S.done.predict) { SURF.forEach((sf, i) => { S.rank[sf.id] = String([1, 4, 2, 3][i]); }); S.done.predict = true; }
+    SURF.forEach((sf, i) => { const d = S.data[sf.id]; d.by = i === 0 ? "me" : "group";
+      const runs = [0.2, 0.4, 0.6, 0.8, 1.0].map(m => { const run = makeRun(sf.id, Math.round(m * 1000)), peak = Math.max(...run.pts.map(p => p.F)),
+          slide = run.pts.filter(p => p.t > run.tp + 0.4), mean = slide.reduce((t, p) => t + p.F, 0) / slide.length;
+        return { N: (m * G).toFixed(2), s: peak.toFixed(2), k: mean.toFixed(2) }; });
+      d.st = runs.map(r => ({ N: r.N, f: r.s })); d.mv = runs.map(r => ({ N: r.N, f: r.k }));
+      d.fb = {}; d.checked = true; d.msg = "✓ 5 + 5 trials recorded."; });
+    S.done.data = true; S.done.graphs = false; S.done.compare = false;
+  }
+  function fillAll() {
+    fillData();
+    S.fits = { s: true, k: true }; S.slopeFb = {};
+    SURF.forEach(sf => { S.slopes[sf.id] = { s: fit(points(sf.id, "s"), "s").A.toFixed(3), k: fit(points(sf.id, "k"), "k").A.toFixed(3) }; S.slopeFb[sf.id] = { s: "ok", k: "ok" }; });
+    S.slMsg = "Correct! These slopes are your coefficients of friction, μs and μk."; S.done.graphs = true;
+    const order = SURF.map(sf => sf.id).sort((a, b) => parse(S.slopes[a].k) - parse(S.slopes[b].k));
+    SURF.forEach(sf => { S.meas[sf.id] = String(order.indexOf(sf.id) + 1); }); S.measFb = {};
+    S.refl = "(Teacher test) My predictions mostly matched; aluminum on steel was stickier than I expected compared with wood on the lab table.";
+    S.cmpMsg = "Correct! Your ranking matches your measured coefficients."; S.done.compare = true;
+    const muS = 0.32, muK = 0.25, FN = 5.0 * G;
+    Object.assign(S.q, { q1: "none", mus: String(muS), muk: String(muK), q3N: FN.toFixed(2), q3: (muK * FN).toFixed(2), q3w: `Ffk = μk FN = (${muK})(${FN.toFixed(2)} N) = ${(muK * FN).toFixed(2)} N`,
+      q4: "(Teacher test) The kinetic friction force is proportional to the normal force: doubling FN doubles Ffk.",
+      q5: (muS * FN).toFixed(2), q5w: `Ffs-max = μs FN = (${muS})(${FN.toFixed(2)} N) = ${(muS * FN).toFixed(2)} N`,
+      q6: "(Teacher test) The maximum static friction force is proportional to the normal force: doubling FN doubles Ffs-max.",
+      q7: [{ sys: "Rubber on dry concrete", ms: "1.0", mk: "0.7" }, { sys: "Steel on steel (dry)", ms: "0.6", mk: "0.3" }, { sys: "Wood on wood", ms: "0.5", mk: "0.3" },
+           { sys: "Shoes on ice", ms: "0.1", mk: "0.05" }, { sys: "Teflon on steel", ms: "0.04", mk: "0.04" }],
+      q8: "(Teacher test) Trial-to-trial variation is larger than the third decimal place, so more digits would not be meaningful.",
+      q9: "(Teacher test) μs is larger than μk for every surface pair, in the table and in my data.", q10: "" });
+    S.qfb = {}; S.qMsg = "All answers are in. Continue to Finish to download your PDF."; S.done.part3 = true;
+  }
+  function renderTools() {
+    if (!TEACHER) return;
+    $("ttools").innerHTML = `<div class="tt"><b>Teacher test tools</b><p class="hint" style="margin:4px 0 0">Not shown to students.</p>
+      <button class="btn ghost" id="tfill1">Fill in the data tables</button><button class="btn ghost" id="tfill2">Fill in everything</button><button class="btn ghost" id="treset">Start over (erase all work)</button></div>`;
+    $("tfill1").addEventListener("click", () => { fillData(); save(); view = SECS.findIndex(x => x.id === "graphs"); render(); });
+    $("tfill2").addEventListener("click", () => { fillAll(); save(); view = SECS.length - 1; render(); });
+    $("treset").addEventListener("click", () => { if (!confirm("Erase all work saved in this browser for this lab?")) return; try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); });
+  }
+  renderTools();
+
+  view = Math.min(unlocked(), SECS.length - 1); if (!S.name) view = 0;
+  render();
+})();
+</script>
+<!-- lock check: hides this interactive until the teacher opens it (settings in ../availability.json) -->
+<script>
+(function () {
+  var id = location.pathname.split("/").pop().replace(".html", "");
+  fetch("../availability.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (cfg) {
+      if (!cfg || !cfg.labs || cfg.labs[id] !== false) return;
+      var teacher = false; try { teacher = localStorage.getItem("teacherPreview") === "1"; } catch (e) {}
+      var font = "font-family:'Atkinson Hyperlegible','Segoe UI',system-ui,sans-serif;";
+      if (teacher) {
+        var b = document.createElement("div");
+        b.setAttribute("role", "status");
+        b.style.cssText = font + "position:sticky;top:0;z-index:50;background:#7a3fe0;color:#fff;font-weight:700;text-align:center;padding:8px 12px;";
+        b.textContent = "Teacher preview: this interactive is locked for students.";
+        document.body.prepend(b);
+        return;
+      }
+      var o = document.createElement("div");
+      o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-labelledby", "lockTitle");
+      o.style.cssText = font + "position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:var(--bg,#eaf1ee);";
+      o.innerHTML = '<div style="max-width:520px;background:var(--panel,#fff);color:var(--ink,#15232b);border:1px solid var(--line,#c4d3cc);border-radius:12px;padding:28px;text-align:center">' +
+        '<h1 id="lockTitle" style="margin:0 0 8px;font-size:1.6rem">Not open yet</h1>' +
+        '<p style="margin:0 0 18px;line-height:1.5">This interactive opens after we do the class activity that goes with it. Check back then!</p>' +
+        '<a href="../interactives.html" style="display:inline-block;font-weight:700;padding:8px 18px;border-radius:8px;background:var(--ink,#15232b);color:var(--panel,#fff);text-decoration:none">Back to Interactives</a></div>';
+      document.body.appendChild(o);
+      document.documentElement.style.overflow = "hidden";
+      Array.prototype.forEach.call(document.body.children, function (el) { if (el !== o) el.setAttribute("aria-hidden", "true"); });
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>
