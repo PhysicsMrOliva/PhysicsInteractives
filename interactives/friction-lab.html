@@ -314,7 +314,8 @@ a { color: var(--acc); }
           const t = TBL[key], fbt = (d.fb || {})[t] || {};
           return `<div><h3 style="margin-top:6px">${sf.name} (${state})</h3><table class="tbl"><thead><tr><th>Trial #</th><th>Normal Force<br>F<sub>N</sub> (N)</th><th>${head}</th></tr></thead>
           <tbody>${d[t].map((r, i) => { const st = fbt[i] || {}; const cell = c => `<td><input type="text" class="num ${st[c] ? (st[c] === "ok" ? "ok" : "bad") : ""}" data-t="${t}" data-row="${i}" data-c="${c}" value="${esc(r[c])}" inputmode="decimal" aria-label="${state} trial ${i + 1} ${c === "N" ? "normal force" : "friction force"}" title="${st[c] && st[c] !== "ok" ? esc(st[c]) : ""}"></td>`;
-            return `<tr><td>${i + 1}</td>${cell("N")}${cell("f")}</tr>`; }).join("")}</tbody></table></div>`; }).join("")}</div>
+            return `<tr><td>${i + 1}</td>${cell("N")}${cell("f")}</tr>`; }).join("")}</tbody></table>
+          <button class="btn ghost" data-copy="${t}" style="font-size:0.92rem;padding:4px 12px">Copy for Google Sheet</button><p class="hint" id="cp-${t}" style="margin:4px 0 0;max-width:32ch"></p></div>`; }).join("")}</div>
         <button class="btn ghost" id="chkdata">Check these tables</button><p class="fb ${d.msg ? (d.msg.startsWith("✓") ? "ok" : d.msg.startsWith("Pasted") ? "" : "bad") : ""}">${esc(d.msg || "")}</p>
         <p class="hint">${SURF.map(s => `${s.name}: ${surfDone(s.id) ? `✓ ${points(s.id, "s").length} + ${points(s.id, "k").length} trials${S.data[s.id].by === "me" ? " (mine)" : ""}` : "not yet"}`).join(" · ")}</p>
         <h3>Your graphs so far</h3><p class="hint">Each point appears as soon as its row is complete and matches the simulator. You’ll add the curve fits in the next section.</p>
@@ -409,6 +410,17 @@ a { color: var(--acc); }
         save(); render(); }));
       $("stage").querySelectorAll("[data-row]").forEach(x => x.addEventListener("input", e => { S.data[tab][e.target.dataset.t][+e.target.dataset.row][e.target.dataset.c] = e.target.value; updateLive(); S.data[tab].checked = false;
         S.done.data = false; S.done.graphs = false; S.done.compare = false; save(); }));   // changed data: check again, and re-check the slopes
+      const cell = x => { const t = String(x || "").trim(); if (!t) return ""; const n = parse(t); return isFinite(n) && !/^[-+]?\d*\.?\d+$/.test(t) ? n.toFixed(2) : t; };
+      const copyText = async txt => { try { await navigator.clipboard.writeText(txt); return true; } catch (e) {
+          const ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+          let ok = false; try { ok = document.execCommand("copy"); } catch (e2) {} ta.remove(); return ok; } };
+      $("stage").querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", async () => {
+        const t = btn.dataset.copy, rows = S.data[tab][t], last = rows.reduce((k, r, i) => (String(r.N).trim() || String(r.f).trim()) ? i : k, -1), note = $("cp-" + t);
+        if (last < 0) { note.textContent = "Nothing to copy yet."; return; }
+        const txt = rows.slice(0, last + 1).map(r => `${cell(r.N)}\t${cell(r.f)}`).join("\n");
+        const ok = await copyText(txt);
+        note.textContent = ok ? `Copied ${last + 1} ${last ? "trials" : "trial"}. In the Google Sheet, click the first Normal Force cell of the ${t === "st" ? "not moving" : "moving"} table, then paste.` : "Your browser blocked copying. Select the cells by hand instead.";
+        if (ok) { btn.textContent = "Copied ✓"; setTimeout(() => { btn.textContent = "Copy for Google Sheet"; }, 2000); } }));
       $("chkdata").addEventListener("click", () => { const d = S.data[tab]; d.fb = { st: {}, mv: {} }; let bad = 0, firstWhy = ""; const full = { s: 0, k: 0 };
         ["s", "k"].forEach(key => { const t = TBL[key]; d[t].forEach((r, i) => { const st = rowState(r, tab, key); if (st.empty) return; d.fb[t][i] = st;
           if (st.complete) full[key]++; else { bad++; firstWhy = firstWhy || [st.N, st.f].find(v => v !== "ok"); } }); });
