@@ -207,15 +207,22 @@ a { color: var(--acc); }
     wood: { top: "#3d4247", edge: "#23272b", block: "#b07a45", blockName: "wood", surfName: "lab table" },
     alsteel: { top: "#9aa3ab", edge: "#6e7780", block: "#d7dbe0", blockName: "aluminum", surfName: "steel" } };
   function simScene(t) {
-    const r = SM.run, look = SURFLOOK[r ? r.sid : SM.surf], slide = r && t > r.tp ? (t - r.tp) * 34 : 0, pull = r ? Math.min(t, r ? r.tp : 0) * 4 + slide : 0;
-    const bx = 120 + slide, bw = 130, bh = 54, top = 120, hx = bx + bw + 120 + (pull - slide) * 0.25;
-    let s = `<svg viewBox="0 0 640 200" role="img" aria-label="Block on ${look.surfName} pulled by a force sensor"><rect x="0" y="0" width="640" height="200" fill="var(--tint)"/>`;
+    const r = SM.run, look = SURFLOOK[r ? r.sid : SM.surf], slide = r && t > r.tp ? (t - r.tp) * 30 : 0, stretch = r ? Math.min(t, r.tp) * 1.2 : 0;
+    const bx = 60 + slide, bw = 120, bh = 54, top = 120, hx = bx + bw + 50 + stretch, cw = 140, hy = top - 34;
+    let s = `<svg viewBox="0 0 640 200" role="img" aria-label="Block on ${look.surfName} pulled by a force probe cart"><rect x="0" y="0" width="640" height="200" fill="var(--tint)"/>`;
     s += `<rect x="10" y="${top}" width="620" height="22" fill="${look.top}" stroke="${look.edge}"/><rect x="40" y="${top + 22}" width="14" height="58" fill="${look.edge}"/><rect x="586" y="${top + 22}" width="14" height="58" fill="${look.edge}"/>`;
     s += `<rect x="${bx}" y="${top - bh}" width="${bw}" height="${bh}" rx="4" fill="${look.block}" stroke="#15232b" stroke-width="1.5"/>`;
     s += `<text x="${bx + bw / 2}" y="${top - bh / 2 + 5}" font-size="14" text-anchor="middle" fill="${look.block === "#2b2b2b" ? "#ffffff" : "#15232b"}">${SM.g} g</text>`;
-    s += `<line x1="${bx + bw}" y1="${top - 27}" x2="${hx}" y2="${top - 27}" stroke="var(--ink)" stroke-width="2"/>`;
-    s += `<rect x="${hx}" y="${top - 46}" width="70" height="38" rx="6" fill="#1e7b3c" stroke="#15232b"/><rect x="${hx + 8}" y="${top - 40}" width="54" height="20" rx="3" fill="#d9f2df"/>`;
-    s += `<text x="${hx + 35}" y="${top - 25}" font-size="12" text-anchor="middle" fill="#15232b" font-family="ui-monospace, monospace">sensor</text>`;
+    // the sensor cart (like the Vernier cart in Part 1): string to its hook, teal body labelled "force probe", wheels on the surface
+    s += `<line x1="${bx + bw}" y1="${hy}" x2="${hx - 10}" y2="${hy}" stroke="#7a4a1f" stroke-width="3"/>`;
+    s += `<circle cx="${hx - 5}" cy="${hy}" r="5.5" fill="none" stroke="#15232b" stroke-width="2"/><rect x="${hx - 1}" y="${hy - 3}" width="4" height="6" fill="#15232b"/>`;
+    s += `<rect x="${hx + 10}" y="${top - 56}" width="${cw - 20}" height="7" rx="2" fill="#5fb3b3" stroke="#2f6f6f"/>`;
+    s += `<rect x="${hx}" y="${top - 49}" width="${cw}" height="29" rx="3" fill="#2a9d9d" stroke="#1f6e6e"/>`;
+    s += `<text x="${hx + cw / 2}" y="${top - 29}" font-size="15" text-anchor="middle" fill="#ffffff">force probe</text>`;
+    s += `<rect x="${hx}" y="${top - 20}" width="${cw}" height="9" fill="#3b3f44"/>`;
+    s += [hx + 26, hx + cw - 26].map(wx => `<circle cx="${wx}" cy="${top - 9}" r="9" fill="#2b2f33" stroke="#15232b"/><circle cx="${wx}" cy="${top - 9}" r="3" fill="#8a9096"/>`).join("");
+    s += `<line x1="${hx + cw}" y1="${hy}" x2="${hx + cw + 44}" y2="${hy}" stroke="var(--ink)" stroke-width="3"/><path d="M${hx + cw + 56} ${hy} l-14 -7 v14 z" fill="var(--ink)"/>`;
+    s += `<text x="${hx + cw + 14}" y="${hy - 14}" font-size="20" fill="var(--ink)">F<tspan dy="6" font-size="13">applied</tspan></text>`;
     s += `<text x="20" y="28" font-size="15" fill="var(--ink)" font-weight="700">${look.blockName[0].toUpperCase() + look.blockName.slice(1)} on ${look.surfName}</text>`;
     return s + `</svg>`;
   }
