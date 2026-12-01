@@ -114,6 +114,7 @@ a { color: var(--acc); }
   const SECS = [{ id: "start", title: "Start" }, { id: "predict", title: "1. Predict" }, { id: "data", title: "2. Collect data" }, { id: "graphs", title: "3. Graphs and slopes" },
                 { id: "compare", title: "4. Compare" }, { id: "part3", title: "5. Part 3: Analysis" }, { id: "finish", title: "Finish" }];
   const KEY = "friction-lab-v1";
+  const P1_GIVEN = { mus: "0.32", muk: "0.24" };   // White Plastic box on a whiteboard, for students whose Part 1 data didn’t work
   // the simulator's coefficients (the same for everyone, so groups can share data); each run varies a little
   const MODEL = { ice: { s: 0.15, k: 0.08 }, concrete: { s: 1.0, k: 0.75 }, wood: { s: 0.45, k: 0.30 }, alsteel: { s: 0.61, k: 0.47 } };
   // a number, or a simple calculation (+ − × ÷ and parentheses), with units at the end ignored
@@ -352,7 +353,7 @@ a { color: var(--acc); }
     }
     if (id === "part3") { const q = S.q, fb = S.qfb || {};
       const ta = (k, label, opt) => `<textarea data-q="${k}" aria-label="${esc(label)}">${esc(q[k] || "")}</textarea>${fb[k] && fb[k] !== "ok" ? `<p class="fb bad">${esc(fb[k])}</p>` : ""}`;
-      const num = (k, label, unit) => `<label class="m">${label} <input type="text" class="num ${fb[k] ? (fb[k] === "ok" ? "ok" : "bad") : ""}" data-q="${k}" value="${esc(q[k] || "")}" inputmode="decimal"> ${unit}</label>`;
+      const num = (k, label, unit) => `<label class="m">${label} <input type="text" class="num ${fb[k] ? (fb[k] === "ok" ? "ok" : "bad") : ""}" data-q="${k}" value="${esc(q[k] || "")}" inputmode="decimal" ${q.p1given && (k === "mus" || k === "muk") ? "readonly" : ""}> ${unit}</label>`;
       const fbl = k => fb[k] && fb[k] !== "ok" ? `<p class="fb bad">${esc(fb[k])}</p>` : "";
       h = `<h2>5. Part 3: Analysis</h2>
         <div class="q"><p>1. What are the units of the slope of each graph? (slope = rise / run)</p>
@@ -360,7 +361,8 @@ a { color: var(--acc); }
           <div class="note">The slope of a friction vs normal force graph is the <b>coefficient of friction</b>, μ (“mew”): μ<sub>s</sub> while not sliding (static) and μ<sub>k</sub> once sliding (kinetic).</div></div>
         <div class="q"><p>2. The line in nPlot is y = Ax + B. With y = F<sub>fk</sub>, x = F<sub>N</sub> and A = μ<sub>k</sub>, the equation for kinetic friction is <span class="m">F<sub>fk</sub> = μ<sub>k</sub>F<sub>N</sub></span>.</p>
           <p class="hint">The y-intercept B is the friction force when F<sub>N</sub> = 0 (the surfaces aren’t touching), so it should be very close to zero. Your Part 1 results (White Plastic on the whiteboard) are used in questions 3 and 5:</p>
-          <div class="bar">${num("mus", "Part 1 μ<sub>s</sub> =", "")}${num("muk", "Part 1 μ<sub>k</sub> =", "")}</div>${fbl("mus")}${fbl("muk")}</div>
+          <div class="bar">${num("mus", "Part 1 μ<sub>s</sub> =", "")}${num("muk", "Part 1 μ<sub>k</sub> =", "")}</div>${fbl("mus")}${fbl("muk")}
+          <label style="display:block;margin-top:4px"><input type="checkbox" id="p1given" ${q.p1given ? "checked" : ""}> <b>My class did not complete Part 1 (physical lab) or the data I collected was unusable because of experimental error.</b> Use the given values instead: μ<sub>s</sub> = ${P1_GIVEN.mus}, μ<sub>k</sub> = ${P1_GIVEN.muk}.</label></div>
         <div class="q"><p>3. Use F<sub>fk</sub> = μ<sub>k</sub>F<sub>N</sub> to predict the kinetic friction force when a mass of 5.0 kg is added to the White Plastic friction box on a whiteboard. Show your work.</p>
           <div class="bar">${num("q3N", "F<sub>N</sub> =", "N")}${num("q3", "F<sub>fk</sub> =", "N")}</div>${fbl("q3N")}${fbl("q3")}${ta("q3w", "Work for question 3")}</div>
         <div class="q"><p>4. Describe the relationship between the kinetic friction force and the normal force in a sentence. (Think proportionally: what happens to F<sub>fk</sub> if F<sub>N</sub> is doubled?)</p>${ta("q4", "Answer to question 4")}</div>
@@ -470,6 +472,9 @@ a { color: var(--acc); }
     }
     if (id === "part3") {
       $("stage").querySelectorAll("[data-q]").forEach(x => x.addEventListener("input", e => { S.q[e.target.dataset.q] = e.target.value; save(); }));
+      $("p1given").addEventListener("change", e => { const q = S.q; q.p1given = e.target.checked;
+        if (q.p1given) { q.own = { mus: q.mus, muk: q.muk }; q.mus = P1_GIVEN.mus; q.muk = P1_GIVEN.muk; } else { q.mus = (q.own || {}).mus || ""; q.muk = (q.own || {}).muk || ""; }
+        S.qfb = Object.assign(S.qfb || {}, { mus: "", muk: "", q3: "", q5: "" }); save(); render(); });
       $("stage").querySelectorAll("input[name=q1]").forEach(r => r.addEventListener("change", e => { S.q.q1 = e.target.value; save(); render(); }));
       $("stage").querySelectorAll("[data-q7]").forEach(x => x.addEventListener("input", e => { S.q.q7[+e.target.dataset.q7][e.target.dataset.c] = e.target.value; save(); }));
       $("chkq").addEventListener("click", () => { const q = S.q, fb = S.qfb = {}; const mus = parse(q.mus), muk = parse(q.muk), FN = 5.0 * G;
@@ -528,7 +533,7 @@ a { color: var(--acc); }
     head("Part 3: Analysis");
     const q = S.q, val = raw => { const t = String(raw || "").trim(), n = parse(t); return !t ? "-" : isFinite(n) && !/^[-+]?\d*\.?\d+$/.test(t) ? `${t} = ${sig(n, 3)}` : t; };
     text(`1. Units of the slope: ${({ N: "N", Nkg: "N/kg", none: "No units: N/N cancels", ms2: "m/s^2" })[q.q1] || "-"}`);
-    text(`Part 1 results (White Plastic on whiteboard): mu_s = ${q.mus || "-"}, mu_k = ${q.muk || "-"}`);
+    text(q.p1given ? `Part 1 not completed or data unusable: given values used, mu_s = ${P1_GIVEN.mus}, mu_k = ${P1_GIVEN.muk}` : `Part 1 results (White Plastic on whiteboard): mu_s = ${q.mus || "-"}, mu_k = ${q.muk || "-"}`);
     text(`3. F_N = ${val(q.q3N)} N;  F_fk = ${val(q.q3)} N`); text(`   Work: ${q.q3w || "-"}`, 10, false, [60, 70, 75]);
     text(`4. ${q.q4 || "-"}`);
     text(`5. F_fs-max = ${val(q.q5)} N`); text(`   Work: ${q.q5w || "-"}`, 10, false, [60, 70, 75]);
